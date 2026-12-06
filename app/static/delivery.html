@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>限载道路送货 · 流程演示</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1f2733; --muted:#667085; --line:#e3e8ef;
+          --brand:#0f766e; --brand2:#1d4ed8; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --chip:#ecfdf5; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+         background:var(--bg); color:var(--ink); line-height:1.55; }
+  header { background:linear-gradient(135deg,#064e3b,#0f766e 55%,#1d4ed8); color:#fff; padding:22px 28px; }
+  header h1 { margin:0 0 6px; font-size:22px; }
+  header p { margin:0; opacity:.9; font-size:13px; }
+  header a { color:#d1fae5; }
+  .wrap { max-width:1200px; margin:0 auto; padding:20px 20px 60px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px;
+          box-shadow:0 1px 2px rgba(16,24,40,.04); margin-bottom:16px; }
+  .card h2 { font-size:16px; margin:0 0 10px; }
+  .card h3 { font-size:14px; margin:14px 0 6px; color:#344054; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; margin:6px 0; }
+  th,td { border:1px solid var(--line); padding:5px 8px; text-align:center; vertical-align:top; }
+  th { background:#f8fafc; color:#475467; font-weight:600; }
+  td.l, th.l { text-align:left; }
+  .ok { color:var(--ok); font-weight:700; }
+  .bad { color:var(--bad); font-weight:700; }
+  .warn { color:var(--warn); font-weight:700; }
+  .chip { display:inline-block; background:var(--chip); color:#065f46; border:1px solid #a7f3d0;
+          border-radius:999px; padding:1px 10px; font-size:12px; margin:2px 4px 2px 0; }
+  .chip.blue { background:#eef2ff; color:#3730a3; border-color:#c7d2fe; }
+  button { appearance:none; border:1px solid #99f6e4; background:#ecfdf5; color:#115e59;
+           border-radius:8px; padding:8px 13px; font-size:13px; cursor:pointer; margin:4px 6px 4px 0;
+           transition:all .12s; }
+  button:hover:not(:disabled) { background:#ccfbf1; border-color:#5eead4; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button.primary:hover:not(:disabled) { background:#115e59; }
+  button.blue { background:#eef2ff; border-color:#c7d2fe; color:#1e40af; }
+  button.blue:hover:not(:disabled) { background:#dbe4ff; }
+  button.danger { background:#fef2f2; border-color:#fecaca; color:var(--bad); }
+  button.danger:hover:not(:disabled) { background:#fee2e2; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #log { background:#0b1020; color:#d7e0ff; border-radius:10px; padding:12px; font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;
+         max-height:300px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
+  .log-ok { color:#86efac; } .log-err { color:#fca5a5; } .log-info { color:#93c5fd; }
+  .banner { border-radius:10px; padding:10px 14px; font-size:13.5px; margin:8px 0; border:1px solid; }
+  .banner.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
+  .banner.bad { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+  .banner.info { background:#eff6ff; border-color:#bfdbfe; color:#1e40af; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  input[type=text] { border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:13px;
+                      width:260px; max-width:60%; }
+  .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:24px; }
+  .step-tag { display:inline-block; min-width:22px; height:22px; line-height:22px; border-radius:50%;
+              background:var(--brand); color:#fff; font-size:12px; text-align:center; margin-right:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛣️ 限载道路送货 · 调度/司机流程演示</h1>
+  <p>凭出车单实装箱位与配载箱重规划有向限载路网 ｜ 最短环线 + 卸货次序 ｜ 收货/拒收回报与余程重算
+     ｜ 接口文档 <a href="/docs" target="_blank">/docs (Swagger)</a> ·
+     <a href="/" target="_blank">配载演示页 /</a> ·
+     <a href="/api/demo/delivery-scenario" target="_blank">演示包 JSON</a></p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>① 准备：用内置 6 箱 3 站场景开出车单</h2>
+    <div class="muted">页面会调用 <span class="mono">GET /api/demo/delivery-scenario</span> 取数据，
+      再 <span class="mono">POST /api/stowage-plans</span> 建 min_moves 配载表，
+      按选中箱位 <span class="mono">POST .../loading-report</span> 开出 DC 出车单。
+      三张演示行程共用这张出车单（同一单可建多张行程）。</div>
+    <button class="primary" id="btn-order">一键准备出车单</button>
+    <div id="order-box"><span class="muted">尚未准备。</span></div>
+  </div>
+
+  <div class="card">
+    <h2>② 两条必演故事线（数据来自内置路网，数值与 /docs 演示包一致）</h2>
+    <div class="steps">
+      <button class="primary" id="btn-happy"><span class="step-tag">A</span>先卸货再过限载桥（逐站收货）</button>
+      <button class="blue" id="btn-reroute"><span class="step-tag">B</span>第 1 站拒收 → 绕行改线</button>
+      <button class="danger" id="btn-blocked"><span class="step-tag">C</span>第 1 站拒收 → 无路可走（停走）</button>
+    </div>
+    <div id="story-banner"></div>
+    <div id="route-box"><span class="muted">点击上方按钮运行；每次回报后的“当前余程”会渲染在这里。</span></div>
+  </div>
+
+  <div class="card">
+    <h2>③ 凭行程号查询 / 重启续办</h2>
+    <div class="muted">输入任一 <span class="mono">TR-…</span> 行程号，调用
+      <span class="mono">GET /api/delivery-trips/{trip_no}</span> 查看持久化的回报与实时余程
+      （服务重启后数据仍在原 SQLite 卷）。</div>
+    <input type="text" id="trip-input" placeholder="TR2026…-xxxx">
+    <button class="blue" id="btn-get-trip">查询行程</button>
+    <div id="trip-box"></div>
+  </div>
+
+  <div class="card">
+    <h2>📜 接口日志</h2>
+    <div id="log"></div>
+  </div>
+
+  <p class="foot">本页为零依赖原生页面，与 <code>/docs</code> 调用同一套 API；
+    完整断言见 <code>scripts/delivery_demo.py</code>（62 项）与 <code>tests/test_delivery_trips.py</code>。</p>
+</div>
+
+<script>
+const state = { scenario:null, orderNo:null, lastTripNo:null };
+const $ = s => document.querySelector(s);
+
+function log(tag, text, cls){
+  const el = $('#log');
+  const line = document.createElement('div');
+  line.className = cls || '';
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${tag}  ${typeof text==='string'?text:JSON.stringify(text)}`;
+  el.appendChild(line); el.scrollTop = el.scrollHeight;
+}
+function banner(msg, kind){ const b=$('#story-banner'); b.className='banner '+(kind||'info'); b.innerHTML=msg; }
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function api(method, path, body){
+  log('→ '+method+' '+path, body?JSON.stringify(body).slice(0,800):'');
+  const res = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
+  let data=null; try{ data = await res.json(); }catch(e){ data = {raw: await res.text()}; }
+  log('← '+res.status+' '+path, JSON.stringify(data).slice(0,1000), res.ok?'log-ok':'log-err');
+  if(!res.ok){
+    const d = data && data.detail;
+    const msg = d && (d.message || (typeof d==='string'?d:JSON.stringify(d))) || ('HTTP '+res.status);
+    const err = new Error(msg); err.status=res.status; err.data=data; throw err;
+  }
+  return data;
+}
+
+function ensureOrder(){
+  if(state.orderNo) return Promise.resolve(state.orderNo);
+  return (async () => {
+    const sc = await api('GET','/api/demo/delivery-scenario');
+    state.scenario = sc;
+    const plan = await api('POST','/api/stowage-plans', sc.stowage_request);
+    const rep = await api(`/api/stowage-plans/${plan.plan_no}/loading-report`,
+      {positions: sc.correct_loading_report.positions, reporter:'网页演示-装车员'});
+    state.orderNo = rep.order.order_no;
+    $('#order-box').innerHTML = `<div class="banner ok">已开出车单 <span class="mono">${esc(state.orderNo)}</span>
+      （配载表 <span class="mono">${esc(plan.plan_no)}</span>，min_moves：B05 已移到 1 号位）。
+      三张行程将共用此单。</div>`;
+    $('#trip-input').value = state.lastTripNo || '';
+    return state.orderNo;
+  })();
+}
+
+function roadTable(route){
+  if(!route || !route.legs) return '';
+  const rows = route.legs.map(l => {
+    const roads = l.roads.map(rv => `<tr>
+        <td class="mono">${esc(rv.road_id)}</td><td>${esc(rv.from_node)}→${esc(rv.to_node)}</td>
+        <td>${rv.minutes}</td><td>${rv.front_axle_limit_kg}</td><td>${rv.rear_axle_limit_kg}</td>
+        <td>${rv.front_axle_kg}</td><td>${rv.rear_axle_kg}</td>
+        <td class="${rv.within_limits?'ok':'bad'}">${rv.within_limits?'合格':'超限'}</td></tr>`).join('');
+    return `<h3>第 ${l.leg_no} 段 · ${l.phase==='return'?'返回段':'驶往第 '+l.arrives_stop_no+' 站'}
+        （${esc(l.from_node)} → ${esc(l.to_node)}，${l.minutes} 分钟）</h3>
+      <div class="muted">在车箱：<span class="mono">${esc(l.aboard_box_codes.join(', ')||'（空车）')}</span>
+        ｜ 前轴 <b>${l.front_axle_kg}</b>kg ｜ 后轴 <b>${l.rear_axle_kg}</b>kg</div>
+      <table><thead><tr><th>道路</th><th class="l">方向</th><th>分钟</th><th>前轴上限</th><th>后轴上限</th>
+        <th>当时前轴</th><th>当时后轴</th><th>核对</th></tr></thead><tbody>${roads}</tbody></table>`;
+  }).join('');
+  return rows;
+}
+
+function renderRoute(route, title){
+  if(!route){ $('#route-box').innerHTML = '<span class="muted">无线路数据。</span>'; return; }
+  let head;
+  if(route.feasible){
+    const order = (route.unload_order||[]).map(s=>`<span class="chip">第 ${s} 站</span>`).join('');
+    head = `<div class="banner ok"><b>${esc(title)}</b>：最短用时 <b>${route.total_minutes}</b> 分钟，
+      卸货次序 ${order || '<span class="muted">无待送站（仅返回）</span>'}。${esc(route.message||'')}</div>`;
+  } else {
+    const d = route.diagnostics||{};
+    const blocks = (d.blocked_roads||[]).slice(0,6).map(b=>{
+      const v=(b.violations||[])[0]||{};
+      return `<tr><td class="mono">${esc(b.road_id)}</td><td>${esc(b.from_node)}→${esc(b.to_node)}</td>
+        <td class="bad">${v.axle_name||''} ${v.load_kg} &gt; ${v.limit_kg}（偏差 ${v.deviation_kg}）</td></tr>`;
+    }).join('');
+    head = `<div class="banner bad"><b>${esc(title)}</b>：<b>无可行续程（无法续送）</b><br>${esc(route.reason||route.message||'')}</div>
+      <h3>诊断</h3>
+      <div class="muted">不可达目标路口：<span class="mono">${esc((d.unreachable_target_nodes||[]).join('、'))}</span></div>
+      <table><thead><tr><th>堵点道路</th><th>方向</th><th>超限明细</th></tr></thead><tbody>${blocks}</tbody></table>`;
+  }
+  $('#route-box').innerHTML = head + roadTable(route);
+}
+
+function renderTripDetail(d){
+  state.lastTripNo = d.trip_no; $('#trip-input').value = d.trip_no;
+  const states = (d.stop_states||[]).map(s=>{
+    const cls = s.state==='received'?'ok':(s.state==='rejected'?'bad':'muted');
+    const txt = s.state==='received'?'已收货':(s.state==='rejected'?'已拒收':'待报');
+    return `<span class="chip ${s.state==='rejected'?'':(s.state==='received'?'':'blue')}">第${s.stop_no}站@${esc(s.node_id)}：<span class="${cls}">${txt}</span></span>`;
+  }).join('');
+  $('#trip-box').innerHTML = `
+    <div class="banner ${d.status==='blocked'?'bad':(d.status==='completed'?'ok':'info')}">
+      行程 <span class="mono">${esc(d.trip_no)}</span> ｜ 出车单 <span class="mono">${esc(d.order_no)}</span>
+      ｜ 状态 <b>${esc(d.status)}</b> ｜ 当前路口 <span class="mono">${esc(d.current_node)}</span>
+      ｜ 建议下一站 <b>${d.next_stop_no==null?'—':'第 '+d.next_stop_no+' 站'}</b>
+      ｜ 可续送：<b class="${d.can_continue?'ok':'bad'}">${d.can_continue?'是':'否'}</b></div>
+    <div style="margin:6px 0">${states}</div>
+    <h3>当前在车轴荷</h3>
+    <div class="muted">在车箱：<span class="mono">${esc((d.current_load.aboard_box_codes||[]).join(', '))}</span>
+      ｜ 前轴 ${d.current_load.front_axle_kg}kg ｜ 后轴 ${d.current_load.rear_axle_kg}kg</div>
+    <h3>最新余程</h3>${roadTable(d.continuation)}`;
+}
+
+async function createTrip(networkKey){
+  const orderNo = await ensureOrder();
+  const sc = state.scenario;
+  const net = sc.networks[networkKey].network;
+  const t = await api('POST','/api/delivery-trips',
+    {order_no: orderNo, network: net, dispatcher:'网页调度员'});
+  state.lastTripNo = t.trip_no; $('#trip-input').value = t.trip_no;
+  log('行程号', t.trip_no, 'log-info');
+  return t;
+}
+
+async function report(tripNo, stopNo, result, note){
+  return api('POST', `/api/delivery-trips/${tripNo}/stop-reports`,
+    {stop_no: stopNo, result, reporter:'网页司机-老李', note: note||null});
+}
+
+function busy(btn, fn){
+  return async () => {
+    document.querySelectorAll('.card button').forEach(b=>b.disabled=true);
+    try { await fn(); }
+    catch(e){ banner('流程中断：'+esc(e.message)+(e.status?`（HTTP ${e.status}）`:''), 'bad'); }
+    finally { document.querySelectorAll('.card button').forEach(b=>b.disabled=false); }
+  };
+}
+
+$('#btn-order').addEventListener('click', busy($('#btn-order'), async () => {
+  await ensureOrder();
+  banner('出车单已就绪，可运行下方故事线（三张行程共用此单）。','ok');
+}));
+
+$('#btn-happy').addEventListener('click', busy($('#btn-happy'), async () => {
+  banner('场景 A：建行程 → 最优次序 1→2→3、36 分钟；随后逐站收货…','info');
+  const t = await createTrip('reroute');
+  renderRoute(t.continuation, 'A-初始最短线路（先卸第1站再过 LR-BRIDGE）');
+  banner('初始线路：全车前轴 2514.25kg 不能过限载桥（上限 2000）；第 1 站卸 B01/B02 后降到 1863kg。','info');
+  let r = await report(t.trip_no, 1, 'received', '完好');
+  renderRoute(r.continuation, 'A-第1站收货后余程（仍走限载桥，建议下一站=2）');
+  const dup = await report(t.trip_no, 1, 'received');
+  log('幂等重发第1站', `idempotent=${dup.idempotent}, 原快照 ${dup.continuation.unload_order}`, 'log-info');
+  r = await report(t.trip_no, 2, 'received');
+  renderRoute(r.continuation, 'A-第2站收货后余程（建议下一站=3）');
+  r = await report(t.trip_no, 3, 'received');
+  renderRoute(r.continuation, 'A-第3站收货后：completed，空车 J3→O 返回');
+  banner('✅ 收货主线完成：3 站全部收货、行程 completed；同一停靠重发幂等返回原结果。','ok');
+}));
+
+$('#btn-reroute').addEventListener('click', busy($('#btn-reroute'), async () => {
+  banner('场景 B：reroute 路网（含绕行便道）；第 1 站拒收，B01/B02 随车…','info');
+  const t = await createTrip('reroute');
+  renderRoute(t.continuation, 'B-初始线路（同样先 1→2→3 过限载桥）');
+  const r = await report(t.trip_no, 1, 'rejected', '整站破损拒收');
+  renderRoute(r.continuation, 'B-第1站拒收后重算：限载桥不可用 → 绕行改线 2→3（42 分钟）');
+  banner('拒收不补送、该站箱随车：当前仍载全部 6 箱（F=2514.25），余程改走 BYPASS-W/E。','bad');
+  await report(t.trip_no, 2, 'received');
+  const r3 = await report(t.trip_no, 3, 'received');
+  renderRoute(r3.continuation, 'B-第2/3站收货后：completed，末段载拒收箱 B01/B02 回仓（F=1851.25）');
+  banner('✅ 拒收改线完成：次序改为 2→3 走便道，拒收箱 B01/B02 随返回段回仓。','ok');
+}));
+
+$('#btn-blocked').addEventListener('click', busy($('#btn-blocked'), async () => {
+  banner('场景 C：blocked 路网（J1 仅有限载桥出段）；第 1 站拒收…','info');
+  const t = await createTrip('blocked');
+  renderRoute(t.continuation, 'C-初始线路（仍为 1→2→3/36 分钟）');
+  const r = await report(t.trip_no, 1, 'rejected', '桥限重且无绕行，现场停走');
+  renderRoute(r.continuation, 'C-第1站拒收后：现场结果已落库，但无法续送');
+  const dup = await report(t.trip_no, 1, 'rejected');
+  log('幂等重发拒收', `idempotent=${dup.idempotent}, can_continue=${dup.can_continue}`, 'log-info');
+  banner(`⛔ ${esc(r.message)}（行程状态 ${r.trip_status}；重发同一停靠返回原 blocked 快照）`,'bad');
+}));
+
+$('#btn-get-trip').addEventListener('click', busy($('#btn-get-trip'), async () => {
+  const no = $('#trip-input').value.trim();
+  if(!no){ banner('请输入行程号 TR-…','bad'); return; }
+  const d = await api('GET', `/api/delivery-trips/${encodeURIComponent(no)}`);
+  renderTripDetail(d);
+  banner(`已查询行程 ${no}：状态 ${d.status}，回报 ${d.report_count} 条。`,'info');
+}));
+
+(async function init(){
+  try {
+    const sc = await api('GET','/api/demo/delivery-scenario');
+    state.scenario = sc;
+    log('info','送货演示页初始化完成，可先“一键准备出车单”再运行故事线','log-info');
+  } catch(e){
+    $('#order-box').innerHTML = `<span class="bad">演示包加载失败：${esc(e.message)}（请确认 API 已启动）</span>`;
+  }
+})();
+</script>
+</body>
+</html>

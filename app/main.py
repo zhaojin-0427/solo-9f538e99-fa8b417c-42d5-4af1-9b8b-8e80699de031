@@ -25,11 +25,13 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import storage
 from .db import db_path, init_db
+from .delivery_routes import router as delivery_router
 from .demo_scenario import DEMO_REQUEST, REWEIGH_DEMO
 from .schemas import LoadingReportIn, StowageRequest, WeighingIn
 from .solver import solve_request
 
 STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+STATIC_DELIVERY = Path(__file__).resolve().parent / "static" / "delivery.html"
 
 DESCRIPTION = """
 ## 巡展车 · 单车多站配载 API
@@ -52,7 +54,26 @@ DESCRIPTION = """
 6. **复秤失效**：`POST /api/weighings` 录入复秤改重后，所有含该箱的旧配载表及
    对应出车单级联失效；`GET /api/dispatch-orders/{order_no}` 可凭单号查询是否仍准出车。
 
-可先调用 `GET /api/demo/scenario` 取整套演示数据，或直接打开根路径的 guided 演示页。
+## 限载道路送货（新增）
+
+7. **建行程**：`POST /api/delivery-trips` 凭已开出的 `DC-…` 出车单，填报始发路口、
+   各卸货站次对应的路口与有向道路（每路标行驶分钟、前/后轴荷上限）；服务端沿用
+   出车单实装箱位与配载表箱重，按每段当时在车箱逐路核对限值，枚举可调站序并在
+   载重相关的可行图上求最短路，给出**送完并返回始发路口的最短用时线路**
+   （卸货次序 `unload_order`、经过道路 `road_sequence/legs`、逐段轴荷核对）；
+8. **司机回报**：`POST /api/delivery-trips/{trip_no}/stop-reports` 凭行程号 `TR-…`
+   在建议下一站报 `received`（收货才卸箱）或 `rejected`（拒收不补送、该站箱随车回仓）；
+   报完按实际位置与在车箱重算余程（可改线）；无路可走时现场结果仍落库并提示
+   “无法续送”；同一停靠重发幂等返回原结果；
+9. **持久化与续办**：行程与回报写入同一 SQLite 库（`delivery_trips` /
+   `delivery_stop_reports`，随 Compose 绑定卷 `./data`），重启后
+   `GET /api/delivery-trips/{trip_no}` 即可查看当前余程并继续。
+
+演示包：`GET /api/demo/delivery-scenario`（含“先卸货再过限载桥”与
+“拒收后改线/停走”两套路网和逐步操作说明）；端到端脚本
+`python scripts/delivery_demo.py`。
+
+可先调用 `GET /api/demo/scenario` 取整套配载演示数据，或直接打开根路径的 guided 演示页。
 """
 
 
@@ -63,8 +84,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="巡展车单车多站配载 API",
-    version="1.0.0",
+    title="巡展车单车多站配载 + 限载道路送货 API",
+    version="1.1.0",
     description=DESCRIPTION,
     lifespan=lifespan,
     openapi_tags=[
@@ -73,9 +94,12 @@ app = FastAPI(
         {"name": "称重", "description": "称重录入与复秤改重（触发旧表/旧单失效）"},
         {"name": "配载表", "description": "配载表查询"},
         {"name": "出车单", "description": "凭表号报实装箱位开单、凭单号查询准出状态"},
+        {"name": "限载送货行程", "description": "凭出车单建限载路网行程、最短环线求解、司机收货/拒收回报与余程重算"},
         {"name": "系统", "description": "健康检查"},
     ],
 )
+
+app.include_router(delivery_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -103,6 +127,17 @@ def demo_page() -> HTMLResponse:
         return HTMLResponse(STATIC_INDEX.read_text(encoding="utf-8"))
     return HTMLResponse(
         "<h1>巡展车配载 API</h1><p>演示页缺失，请访问 <a href='/docs'>/docs</a>。</p>",
+        status_code=200,
+    )
+
+
+@app.get("/delivery", response_class=HTMLResponse, tags=["演示"], summary="限载送货引导演示页")
+def delivery_page() -> HTMLResponse:
+    if STATIC_DELIVERY.exists():
+        return HTMLResponse(STATIC_DELIVERY.read_text(encoding="utf-8"))
+    return HTMLResponse(
+        "<h1>限载道路送货 API</h1><p>演示页缺失，请访问 <a href='/docs'>/docs</a> "
+        "或 <a href='/api/demo/delivery-scenario'>演示包</a>。</p>",
         status_code=200,
     )
 

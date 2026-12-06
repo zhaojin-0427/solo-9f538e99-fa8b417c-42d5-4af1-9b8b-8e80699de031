@@ -75,6 +75,42 @@ CREATE TABLE IF NOT EXISTS dispatch_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_orders_plan ON dispatch_orders(plan_no);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON dispatch_orders(status);
+
+-- 限载道路送货行程：一张出车单可发起若干行程；路网与来源快照随行程落库
+CREATE TABLE IF NOT EXISTS delivery_trips (
+    trip_no             TEXT PRIMARY KEY,          -- 行程号 TR-YYYYMMDD-HHMMSS-xxxx
+    order_no            TEXT NOT NULL REFERENCES dispatch_orders(order_no),
+    created_at          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    status              TEXT NOT NULL DEFAULT 'planned',
+                        -- planned（已建未报）| in_progress（已有回报、余程可行）
+                        -- | completed（全部站已处理且可返回始发）| blocked（现场已记但无法续送/返回）
+    dispatcher          TEXT,
+    note                TEXT,
+    origin_node         TEXT NOT NULL,            -- 始发路口
+    current_node        TEXT NOT NULL,            -- 最近一次回报所在路口（建单时=始发路口）
+    network_json        TEXT NOT NULL,             -- 调度员填报并规范化的路网
+    source_snapshot_json TEXT NOT NULL,            -- 出车单/配载表来源快照（车辆、箱位几何、箱重、实装箱位）
+    initial_route_json  TEXT,                      -- 建单时的最短线路（含不可行诊断）
+    current_route_json  TEXT,                      -- 最近一次回报后重算的余程快照
+    message             TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_trips_order ON delivery_trips(order_no);
+CREATE INDEX IF NOT EXISTS idx_trips_status ON delivery_trips(status);
+
+-- 司机停靠回报：(trip_no, stop_no) 唯一，同一停靠重发取首次原结果
+CREATE TABLE IF NOT EXISTS delivery_stop_reports (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    trip_no             TEXT NOT NULL REFERENCES delivery_trips(trip_no),
+    stop_no             INTEGER NOT NULL,         -- 卸货站次
+    station_node        TEXT NOT NULL,            -- 回报时所在路口（该站映射路口）
+    result              TEXT NOT NULL,            -- received | rejected
+    reporter            TEXT,
+    note                TEXT,
+    created_at          TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    route_snapshot_json TEXT NOT NULL,            -- 报完按实际位置/在车箱重算的余程
+    UNIQUE(trip_no, stop_no)
+);
+CREATE INDEX IF NOT EXISTS idx_reports_trip ON delivery_stop_reports(trip_no, id);
 """
 
 
