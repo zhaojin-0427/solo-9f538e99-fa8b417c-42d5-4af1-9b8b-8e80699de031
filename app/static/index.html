@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>巡展车单车多站配载 · 流程演示</title>
+<style>
+  :root { --bg:#f4f6fa; --card:#fff; --ink:#1f2733; --muted:#667085; --line:#e3e8ef;
+          --brand:#1d4ed8; --ok:#15803d; --bad:#b91c1c; --warn:#b45309; --chip:#eef2ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+         background:var(--bg); color:var(--ink); line-height:1.55; }
+  header { background:linear-gradient(135deg,#0f2a6b,#1d4ed8); color:#fff; padding:22px 28px; }
+  header h1 { margin:0 0 6px; font-size:22px; }
+  header p { margin:0; opacity:.88; font-size:13px; }
+  header a { color:#dbeafe; }
+  .wrap { max-width:1180px; margin:0 auto; padding:20px 20px 60px; }
+  .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width:900px){ .grid { grid-template-columns:1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px;
+          box-shadow:0 1px 2px rgba(16,24,40,.04); margin-bottom:16px; }
+  .card h2 { font-size:16px; margin:0 0 10px; display:flex; align-items:center; gap:8px; }
+  .card h3 { font-size:14px; margin:14px 0 6px; color:#344054; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  table { border-collapse:collapse; width:100%; font-size:12.5px; margin:6px 0; }
+  th,td { border:1px solid var(--line); padding:5px 8px; text-align:center; }
+  th { background:#f8fafc; color:#475467; font-weight:600; }
+  td.l, th.l { text-align:left; }
+  .ok { color:var(--ok); font-weight:700; }
+  .bad { color:var(--bad); font-weight:700; }
+  .warn { color:var(--warn); font-weight:700; }
+  .chip { display:inline-block; background:var(--chip); color:#3730a3; border-radius:999px;
+          padding:1px 10px; font-size:12px; margin:2px 4px 2px 0; }
+  button { appearance:none; border:1px solid #c7d2fe; background:#eef2ff; color:#1e40af;
+           border-radius:8px; padding:7px 12px; font-size:13px; cursor:pointer; margin:4px 6px 4px 0;
+           transition:all .12s; }
+  button:hover:not(:disabled) { background:#dbe4ff; border-color:#93a5f8; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button.primary:hover:not(:disabled) { background:#1e40af; }
+  button.danger { background:#fef2f2; border-color:#fecaca; color:var(--bad); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .steps { display:flex; flex-wrap:wrap; gap:6px; }
+  .stepbtn { min-width:150px; text-align:left; }
+  .stepbtn b { display:block; font-size:12.5px; }
+  .stepbtn span { font-size:11.5px; opacity:.75; }
+  #log { background:#0b1020; color:#d7e0ff; border-radius:10px; padding:12px; font:11.5px/1.5 ui-monospace,Menlo,Consolas,monospace;
+         max-height:340px; overflow:auto; white-space:pre-wrap; word-break:break-all; }
+  .log-ok { color:#86efac; } .log-err { color:#fca5a5; } .log-info { color:#93c5fd; }
+  .banner { border-radius:10px; padding:10px 14px; font-size:13.5px; margin:8px 0; border:1px solid; }
+  .banner.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
+  .banner.bad { background:#fef2f2; border-color:#fecaca; color:#991b1b; }
+  .banner.info { background:#eff6ff; border-color:#bfdbfe; color:#1e40af; }
+  .mono { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; }
+  .tag { font-size:11px; padding:0 6px; border-radius:4px; border:1px solid var(--line); color:var(--muted); }
+  .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚚 巡展车 · 单车多站配载流程演示</h1>
+  <p>FastAPI + SQLite ｜ 物理轴荷模型 · 全枚举最优配载 · 称重/配载表/出车单状态流转
+     ｜ 接口文档：<a href="/docs" target="_blank">/docs (Swagger)</a> · <a href="/redoc" target="_blank">/redoc</a> · <a href="/api/health" target="_blank">/api/health</a></p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <h2>📋 演示场景（来自 <span class="mono">GET /api/demo/scenario</span>）</h2>
+    <div id="scenario"><span class="muted">加载中…</span></div>
+    <h3>一键顺序演示</h3>
+    <div class="steps">
+      <button class="stepbtn" data-step="solve_min"><b>① 试算 · 少挪箱</b><span>POST /api/solve</span></button>
+      <button class="stepbtn" data-step="solve_max"><b>② 试算 · 最大余量</b><span>POST /api/solve</span></button>
+      <button class="stepbtn primary" data-step="save"><b>③ 建配载表</b><span>POST /api/stowage-plans</span></button>
+      <button class="stepbtn danger" data-step="wrong"><b>④ 错报实装（错位）</b><span>loading-report</span></button>
+      <button class="stepbtn primary" data-step="report"><b>⑤ 按表报装开单</b><span>loading-report</span></button>
+      <button class="stepbtn" data-step="query"><b>⑥ 凭单号查出车单</b><span>GET dispatch-orders</span></button>
+      <button class="stepbtn danger" data-step="reweigh"><b>⑦ 复秤改重 B05</b><span>POST /api/weighings</span></button>
+      <button class="stepbtn" data-step="query2"><b>⑧ 再查单号（应失效）</b><span>GET dispatch-orders</span></button>
+      <button class="stepbtn danger" data-step="oldreport"><b>⑨ 旧表报装（应退回）</b><span>loading-report</span></button>
+      <button class="stepbtn primary" data-step="redo"><b>⑩ 改重后重建重开</b><span>plans + report</span></button>
+      <button class="stepbtn" data-step="all"><b>▶ 一键跑完整流程</b><span>按 ①→⑩ 自动执行</span></button>
+    </div>
+    <div id="banner"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🔧 求解结果</h2>
+      <div id="result"><span class="muted">点击 ① 或 ② 查看配载方案、挪箱清单与各段轴荷。</span></div>
+    </div>
+    <div class="card">
+      <h2>🗂️ 单据与流转</h2>
+      <div id="orders"><span class="muted">执行 ③ 之后显示配载表号 / 出车单号与状态。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📜 接口日志</h2>
+    <div id="log"></div>
+  </div>
+
+  <p class="foot">本页为零依赖原生页面，与 <code>/docs</code> 调用同一套 API；所有数据持久化到 SQLite（容器内 /app/data/stowage.db）。</p>
+</div>
+
+<script>
+const state = { scenario:null, plan:null, order:null, revisedPlan:null, revisedOrder:null, lastSolve:null };
+const $ = s => document.querySelector(s);
+
+function log(tag, text, cls){
+  const el = $('#log');
+  const line = document.createElement('div');
+  line.className = cls || '';
+  line.textContent = `[${new Date().toLocaleTimeString()}] ${tag}  ${typeof text==='string'?text:JSON.stringify(text,null,0)}`;
+  el.appendChild(line); el.scrollTop = el.scrollHeight;
+}
+function banner(msg, kind){ const b=$('#banner'); b.className='banner '+(kind||'info'); b.innerHTML=msg; }
+function esc(s){ return String(s??'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+async function api(method, path, body){
+  log('→ '+method+' '+path, body?JSON.stringify(body):'');
+  const res = await fetch(path, {method, headers:{'Content-Type':'application/json'}, body: body?JSON.stringify(body):undefined});
+  let data=null; try{ data = await res.json(); }catch(e){ data = {raw: await res.text()}; }
+  log('← '+res.status+' '+path, JSON.stringify(data).slice(0,1200), res.ok?'log-ok':'log-err');
+  if(!res.ok){ const err = new Error((data&&data.detail&&(data.detail.message||(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail))))||('HTTP '+res.status));
+    err.status=res.status; err.data=data; throw err; }
+  return data;
+}
+
+function renderScenario(){
+  const r = state.scenario.request, v=r.vehicle;
+  let slots = r.slots.map(s=>`<span class="chip">${s.slot_no}号 @${s.distance_from_front_m}m</span>`).join('');
+  let rows = r.boxes.map(b=>`<tr><td class="mono">${b.box_code}</td><td>${b.weight_kg}</td>
+     <td>${b.current_slot_no==null?'—':b.current_slot_no+'号'}</td><td>第${b.unload_stop}站</td></tr>`).join('');
+  $('#scenario').innerHTML = `
+   <div class="muted" style="margin-bottom:6px">空车前轴 <b>${v.empty_front_axle_kg}</b>kg、后轴 <b>${v.empty_rear_axle_kg}</b>kg，
+   轴距 <b>${v.wheelbase_m}m；前轴范围 <b>${v.front_axle_min_kg}~${v.front_axle_max_kg}</b>kg，
+   后轴范围 <b>${v.rear_axle_min_kg}~${v.rear_axle_max_kg}</b>kg。</div>
+   <div style="margin:6px 0">${slots}</div>
+   <table><thead><tr><th>箱号</th><th>实称重量kg</th><th>现位</th><th>卸货站次</th></tr></thead><tbody>${rows}</tbody></table>
+   <div class="muted">复秤演示：<span class="mono">${state.scenario.reweigh.box_code} → ${state.scenario.reweigh.weight_kg}kg</span>（${esc(state.scenario.reweigh.note)}）</div>`;
+}
+
+function axleTable(legs){
+  return `<table><thead><tr><th>段</th><th class="l">路段</th><th>在车箱</th><th>前轴kg</th><th>后轴kg</th>
+   <th>前余量</th><th>后余量</th><th>最小余量</th><th>判定</th></tr></thead><tbody>` +
+  legs.map(l=>`<tr>
+    <td>${l.leg_no}</td><td class="l">${esc(l.label)}</td>
+    <td class="mono" style="font-size:11px">${l.aboard_box_codes.join(',')}</td>
+    <td class="${l.front_axle_kg < 0 ?'bad':''}">${l.front_axle_kg}</td><td>${l.rear_axle_kg}</td>
+    <td class="${l.front_margin_kg<0?'bad':''}">${l.front_margin_kg}</td>
+    <td class="${l.rear_margin_kg<0?'bad':''}">${l.rear_margin_kg}</td>
+    <td class="${l.leg_min_margin_kg<0?'bad':'ok'}">${l.leg_min_margin_kg}</td>
+    <td>${l.within_limits?'<span class="ok">✔ 合格</span>':'<span class="bad">✘ 越界</span>'}</td></tr>`).join('')
+  + `</tbody></table>`;
+}
+
+function renderSolve(r){
+  state.lastSolve = r;
+  let curHtml = '<h3>当前现位布局自检</h3>';
+  if(r.current_layout){
+    curHtml += `<div>总体：${r.current_layout.feasible?'<span class="ok">现位即满足</span>':'<span class="bad">现位布局不满足</span>'}
+      （全程最小余量 ${r.current_layout.min_margin_kg} kg）</div>` + axleTable(r.current_layout.legs);
+  }
+  let planHtml = '';
+  if(r.feasible){
+    const moves = r.moved_boxes.length;
+    planHtml = `<div class="banner ok">${esc(r.message)}</div>
+      <h3>配载箱位（每位一箱）</h3>
+      <table><thead><tr><th>箱号</th><th>重量kg</th><th>卸货站</th><th>现位</th><th>分配箱位</th><th>距前轴m</th><th>是否挪箱</th></tr></thead><tbody>` +
+      r.assignments.map(a=>`<tr><td class="mono">${a.box_code}</td><td>${a.weight_kg}</td><td>${a.unload_stop}</td>
+        <td>${a.current_slot_no??'—'}</td><td><b>${a.assigned_slot_no}号</b></td><td>${a.distance_from_front_m}</td>
+        <td>${a.moved?'<span class="warn">挪</span>':'<span class="ok">不动</span>'}</td></tr>`).join('') +
+      `</tbody></table>
+      <h3>要挪的箱（${moves}）</h3>` +
+      (moves? `<table><thead><tr><th>箱号</th><th>重量kg</th><th>现位</th><th>调整到</th></tr></thead><tbody>` +
+        r.moved_boxes.map(m=>`<tr><td class="mono">${m.box_code}</td><td>${m.weight_kg}</td>
+          <td>${m.from_slot_no??'—'}号</td><td class="warn"><b>${m.to_slot_no}号</b>（距前 ${m.distance_from_front_m}m）</td></tr>`).join('') +
+        `</tbody></table>` : '<div class="muted">无需挪箱。</div>') +
+      `<h3>各行车段轴荷核算</h3>` + axleTable(r.legs) +
+      `<div class="muted">枚举分配 ${r.summary.assignment_count} 种，可行 ${r.summary.feasible_assignment_count} 种；选中方案全程最小余量 <b class="ok">${r.worst_min_margin_kg} kg</b>。</div>`;
+  } else {
+    planHtml = `<div class="banner bad">${esc(r.message)}</div>
+      <h3>最接近方案的各段轴荷</h3>` + axleTable(r.legs) +
+      (r.diagnostics&&r.diagnostics.violations? `<h3>越界诊断</h3><ul>`+r.diagnostics.violations.map(v=>
+        `<li class="bad">第${v.leg_no}段 ${v.axle_name} ${v.load_kg}kg ${v.kind==='below_min'?'低于下限':'高于上限'}，偏差 ${v.deviation_kg}kg</li>`).join('')+'</ul>':'');
+  }
+  $('#result').innerHTML = curHtml + planHtml;
+  $('#result').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+
+function renderOrders(){
+  let html='';
+  if(state.plan){
+    const p=state.plan;
+    html += `<div class="banner ${p.plan_status==='valid'?'ok':'bad'}">配载表 <span class="mono">${p.plan_no}</span>
+      状态：<b>${p.plan_status==='valid'?'有效':'已失效'}</b>${p.invalid_reason? '；'+esc(p.invalid_reason):''}
+      <br>目标 ${p.objective} ｜ 挪箱 ${p.moved_count??(p.selected&&p.selected.moved_count)??'-'} ｜ 最小余量 ${p.worst_min_margin_kg??'-'} kg
+      ${p.dispatch_order_no?` ｜ 出车单 <span class="mono">${p.dispatch_order_no}</span>（${p.dispatch_status}）`:''}</div>`;
+  }
+  if(state.order){
+    const o=state.order.order||state.order;
+    html += `<div class="banner ${o.departable?'ok':'bad'}">出车单 <span class="mono">${o.order_no}</span>
+      ｜ 关联表 <span class="mono">${o.plan_no}</span> ｜ 状态 ${o.status}
+      ｜ <b>${o.departable?'✅ 仍准出车':'⛔ 不可出车'}</b>
+      ${o.invalid_reason_detail? '<br>原因：'+esc(o.invalid_reason_detail):''}
+      ${o.already_issued?'<br><span class="muted">（重复上报，幂等返回原单）</span>':''}</div>`;
+  }
+  if(state.revisedPlan) html += `<div class="banner info">改重后新配载表 <span class="mono">${state.revisedPlan.plan_no}</span>
+     ${state.revisedOrder?`｜ 新出车单 <span class="mono">${state.revisedOrder.order_no}</span>（${state.revisedOrder.departable?'准出':'不准出'}）`:''}</div>`;
+  if(!html) html='<span class="muted">执行 ③ 之后显示配载表号 / 出车单号与状态。</span>';
+  $('#orders').innerHTML=html;
+}
+
+async function stepSolve(obj){
+  const r = await api('POST','/api/solve', {...state.scenario.request, objective:obj});
+  renderSolve(r);
+  banner(obj==='min_moves'
+    ? `① 少挪箱：${r.feasible?`仅挪 <b>${r.moved_boxes.length}</b> 箱，最小余量 ${r.worst_min_margin_kg}kg`:'无解'}`
+    : `② 最大余量：${r.feasible?`最小余量提升至 <b>${r.worst_min_margin_kg}kg</b>（挪 ${r.moved_boxes.length} 箱）`:'无解'}`,
+    r.feasible?'ok':'bad');
+}
+
+async function stepSave(){
+  const r = await api('POST','/api/stowage-plans', {...state.scenario.request, objective:'min_moves'});
+  state.plan=r; renderSolve(r); renderOrders();
+  banner(`③ 配载表已保存：<span class="mono">${r.plan_no}</span>（SQLite stowage_plans + weighings）`,'ok');
+}
+
+function correctPositions(plan){
+  return plan.assignments.map(a=>({box_code:a.box_code, slot_no:a.assigned_slot_no}));
+}
+
+async function stepWrong(){
+  if(!state.plan) await stepSave();
+  const pos = correctPositions(state.plan);
+  // 故意把 B05（应为 1 号）报成 2 号，把 B01（应为 2 号）报成 1 号
+  const swap = pos.map(p=>{
+    if(p.box_code==='B05') return {...p, slot_no:2};
+    if(p.box_code==='B01') return {...p, slot_no:1};
+    return p;
+  });
+  try {
+    await api('POST', `/api/stowage-plans/${state.plan.plan_no}/loading-report`, {positions:swap, reporter:'演示员(故意错报)'});
+    banner('④ 意外：错报竟然成功？','bad');
+  } catch(e){
+    const d=e.data&&e.data.detail;
+    const mm = d&&d.mismatches? d.mismatches.map(m=>`${m.box_code} 应在 ${m.expected_slot_no} 号、实报 ${m.actual_slot_no} 号`).join('；') : e.message;
+    banner(`④ 已退回（HTTP ${e.status}）：${esc(d&&d.message||e.message)}<br>差异：${esc(mm)}`,'bad');
+  }
+}
+
+async function stepReport(){
+  if(!state.plan) await stepSave();
+  const r = await api('POST', `/api/stowage-plans/${state.plan.plan_no}/loading-report`,
+    {positions:correctPositions(state.plan), reporter:'装车员-演示'});
+  state.order=r.order; renderOrders();
+  banner(`⑤ 实装与表一致，出车单已开出：<span class="mono">${r.order.order_no}</span>，可凭单号出车`,'ok');
+}
+
+async function stepQuery(){
+  if(!state.order) throw new Error('请先执行 ⑤ 开单');
+  const o = await api('GET', `/api/dispatch-orders/${state.order.order_no}`);
+  state.order=o; renderOrders();
+  banner(`⑥ 查询 <span class="mono">${o.order_no}</span>：${o.departable?'<span class="ok">✅ 仍准出车</span>':'<span class="bad">⛔ 已失效</span>'}`,'info');
+}
+
+async function stepReweigh(){
+  const rw = state.scenario.reweigh;
+  const r = await api('POST','/api/weighings', rw);
+  banner(`⑦ 复秤 ${rw.box_code} → ${rw.weight_kg}kg：${esc(r.message)}<br>
+    失效配载表：<span class="mono">${r.invalidated_plan_nos.join(', ')||'无'}</span><br>
+    失效出车单：<span class="mono">${r.invalidated_order_nos.join(', ')||'无'}</span>`,
+    r.changed?'bad':'info');
+  if(state.order) { /* refresh view later */ }
+  renderOrders();
+}
+
+async function stepQuery2(){
+  if(!state.order) throw new Error('请先执行 ⑤ 开单');
+  const o = await api('GET', `/api/dispatch-orders/${state.order.order_no}`);
+  state.order=o; renderOrders();
+  banner(`⑧ 复秤后再查 <span class="mono">${o.order_no}</span>：${o.departable?'<span class="ok">仍准出</span>':'<span class="bad">⛔ 不可出车</span>'}；原因：${esc(o.invalid_reason_detail)}`,'bad');
+}
+
+async function stepOldReport(){
+  if(!state.plan) throw new Error('请先执行 ③ 建表');
+  try {
+    await api('POST', `/api/stowage-plans/${state.plan.plan_no}/loading-report`,
+      {positions:correctPositions(state.plan), reporter:'演示员'});
+    banner('⑨ 意外：旧表报装成功？','bad');
+  } catch(e){
+    banner(`⑨ 旧表报装被退回（HTTP ${e.status}）：${esc((e.data&&e.data.detail&&e.data.detail.message)||e.message)}`,'bad');
+  }
+}
+
+async function stepRedo(){
+  const rw = state.scenario.reweigh;
+  const payload = JSON.parse(JSON.stringify(state.scenario.request));
+  payload.objective='min_moves';
+  for(const b of payload.boxes){ if(b.box_code===rw.box_code) b.weight_kg=rw.weight_kg; }
+  const plan = await api('POST','/api/stowage-plans', payload);
+  state.revisedPlan=plan; renderSolve(plan);
+  const rep = await api('POST', `/api/stowage-plans/${plan.plan_no}/loading-report`,
+    {positions:plan.assignments.map(a=>({box_code:a.box_code,slot_no:a.assigned_slot_no})), reporter:'装车员-复秤后'});
+  state.revisedOrder=rep.order; renderOrders();
+  banner(`⑩ 改重后新表 <span class="mono">${plan.plan_no}</span>（挪 ${plan.moved_count??plan.selected.moved_count} 箱，最小余量 ${plan.worst_min_margin_kg}kg）
+    已报装并开出新单 <span class="mono">${rep.order.order_no}</span>（${rep.order.departable?'准出':'不准出'}）`,'ok');
+}
+
+const handlers = {solve_min:()=>stepSolve('min_moves'), solve_max:()=>stepSolve('max_margin'),
+  save:stepSave, wrong:stepWrong, report:stepReport, query:stepQuery, reweigh:stepReweigh,
+  query2:stepQuery2, oldreport:stepOldReport, redo:stepRedo};
+
+document.querySelectorAll('.stepbtn[data-step]').forEach(btn=>{
+  btn.addEventListener('click', async ()=>{
+    const step=btn.dataset.step;
+    if(step==='all'){ await runAll(); return; }
+    btn.disabled=true;
+    try { await handlers[step](); } catch(e){ banner('步骤失败：'+esc(e.message)+(e.status?`（HTTP ${e.status}）`:''),'bad'); }
+    finally { btn.disabled=false; }
+  });
+});
+
+async function runAll(){
+  const btns=[...document.querySelectorAll('.stepbtn[data-step]:not([data-step="all"])')];
+  btns.forEach(b=>b.disabled=true);
+  try{
+    banner('▶ 开始一键演示…','info');
+    await stepSolve('min_moves'); await stepSolve('max_margin');
+    await stepSave(); await stepWrong(); await stepReport(); await stepQuery();
+    await stepReweigh(); await stepQuery2(); await stepOldReport(); await stepRedo();
+    banner('✅ 完整流程演示结束：求解 → 建表 → 错报退回 → 正确开单 → 查单 → 复秤失效 → 旧单不可出 → 重建重开。','ok');
+  }catch(e){ banner('一键演示中断：'+esc(e.message),'bad'); }
+  finally{ btns.forEach(b=>b.disabled=false); }
+}
+
+(async function init(){
+  try{
+    state.scenario = await api('GET','/api/demo/scenario');
+    renderScenario();
+    log('info','演示页初始化完成，可逐步骤点击或一键跑完整流程','log-info');
+  }catch(e){ $('#scenario').innerHTML='<span class="bad">场景加载失败：'+esc(e.message)+'（请确认 API 已启动）</span>'; }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+# 运行期 SQLite 数据库与 WAL 文件会生成在此目录（已被 .gitignore 忽略）。

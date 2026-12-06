@@ -1,0 +1,84 @@
+{
+  "objective": "min_moves",
+  "vehicle": {
+    "empty_front_axle_kg": 1200.0,
+    "empty_rear_axle_kg": 1800.0,
+    "wheelbase_m": 4.0,
+    "front_axle_min_kg": 1600.0,
+    "front_axle_max_kg": 2700.0,
+    "rear_axle_min_kg": 1300.0,
+    "rear_axle_max_kg": 3300.0
+  },
+  "slots": [
+    {
+      "slot_no": 1,
+      "distance_from_front_m": 0.2
+    },
+    {
+      "slot_no": 2,
+      "distance_from_front_m": 0.7
+    },
+    {
+      "slot_no": 3,
+      "distance_from_front_m": 1.2
+    },
+    {
+      "slot_no": 4,
+      "distance_from_front_m": 1.7
+    },
+    {
+      "slot_no": 5,
+      "distance_from_front_m": 2.2
+    },
+    {
+      "slot_no": 6,
+      "distance_from_front_m": 2.7
+    },
+    {
+      "slot_no": 7,
+      "distance_from_front_m": 3.2
+    },
+    {
+      "slot_no": 8,
+      "distance_from_front_m": 3.7
+    }
+  ],
+  "boxes": [
+    {
+      "box_code": "B01",
+      "weight_kg": 450.0,
+      "current_slot_no": 2,
+      "unload_stop": 1
+    },
+    {
+      "box_code": "B02",
+      "weight_kg": 400.0,
+      "current_slot_no": 3,
+      "unload_stop": 1
+    },
+    {
+      "box_code": "B03",
+      "weight_kg": 320.0,
+      "current_slot_no": 5,
+      "unload_stop": 2
+    },
+    {
+      "box_code": "B04",
+      "weight_kg": 300.0,
+      "current_slot_no": 6,
+      "unload_stop": 2
+    },
+    {
+      "box_code": "B05",
+      "weight_kg": 420.0,
+      "current_slot_no": 7,
+      "unload_stop": 3
+    },
+    {
+      "box_code": "B06",
+      "weight_kg": 300.0,
+      "current_slot_no": 8,
+      "unload_stop": 3
+    }
+  ]
+}
